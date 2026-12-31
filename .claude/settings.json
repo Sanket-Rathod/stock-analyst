@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/bin/python scripts/fetch_stock.py:*)",
+      "Bash(.venv/bin/python scripts/scan_market.py:*)",
+      "Bash(.venv/bin/python scripts/outlook.py:*)",
+      "WebSearch",
+      "Edit(/reports/**)"
+    ]
+  }
+}
