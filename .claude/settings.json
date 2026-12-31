@@ -4,6 +4,8 @@
       "Bash(.venv/bin/python scripts/fetch_stock.py:*)",
       "Bash(.venv/bin/python scripts/scan_market.py:*)",
       "Bash(.venv/bin/python scripts/outlook.py:*)",
+      "Bash(.venv/bin/python scripts/portfolio.py:*)",
+      "Bash(.venv/bin/python scripts/track.py:*)",
       "WebSearch",
       "Edit(/reports/**)"
     ]

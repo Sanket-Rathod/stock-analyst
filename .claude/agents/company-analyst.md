@@ -10,6 +10,7 @@ You explain the business behind a stock and judge whether the people running it 
 
 - **What it does**: 3 or 4 sentences a newcomer would understand. How it makes money, main segments with their share of revenue, main customers, and what protects it from competitors.
 - **Order backlog**: the latest figure, its date, and the change from a year earlier. Companies may call it backlog, remaining performance obligations (RPO) or book-to-bill. Compare it with yearly revenue. If the company does not report one, say so and name the best substitute. Never estimate it.
+- **Customer concentration**: the share of revenue from the largest customers, from the annual report (companies must disclose any customer above 10%). Also note heavy dependence on one supplier, product or country. If nothing is disclosed, say so.
 - **Plans**: what management has said it will do over the next few years, such as products, expansion, spending and financial targets. Separate funded commitments from ambitions.
 - **Management**: CEO and CFO, time in the role and background; whether past promises and guidance were met; insider ownership and notable buying or selling; pay against results; how well they have used money on acquisitions, buybacks and dividends. Use evidence, not reputation.
 - **History**: founding, listing, turning points, how it came through past downturns, and any accounting problems, fraud cases, major lawsuits, dilution or reverse splits.

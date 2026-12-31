@@ -17,7 +17,11 @@ Run `claude` in this folder, then:
 /scan-market                        strong companies at a reasonable price, from every sector
 /scan-market cheap                  lowest forward P/E stocks, quality checked
 /scan-market quality 10             only companies above $10 billion
+/check-portfolio                    too much in one stock or sector?
+/check-portfolio verdicts           how past verdicts did against the S&P 500
 ```
+
+To use the portfolio check, copy `portfolio.example.csv` to `portfolio.csv` and fill it in, or paste your holdings to `/check-portfolio update`. The file stays on your computer and is never committed. No brokerage login is needed.
 
 Each full report gives a quality rating and a long-term **buy, hold or sell** verdict. Reports are saved in `reports/`.
 

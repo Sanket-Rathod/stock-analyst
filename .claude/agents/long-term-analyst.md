@@ -28,7 +28,7 @@ Rate the long-term evidence, not the story:
 End with low, base and high assumptions, each with a one-line reason tied to evidence. Do not calculate returns; the main session does that with a script.
 
 - Yearly EPS growth after next fiscal year
-- The trailing P/E the stock might have in three years. Base it on peers and a slower-growing future company. Do not assume it rises in the base case.
+- The trailing P/E the stock might have in three years. Base it on peers and a slower-growing future company. Do not assume it rises in the base case. Use the same EPS basis as `pe_by_year.eps_basis`: a P/E on normalized EPS should be lower than one on reported EPS.
 
 The low case must be a real disappointment, not a slightly worse base case.
 

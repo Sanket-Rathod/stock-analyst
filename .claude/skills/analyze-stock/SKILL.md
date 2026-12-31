@@ -73,11 +73,16 @@ The user invests for the long term (5 years or more). Judge the business first, 
 - **Hold** means keep it if owned, and wait for a better price or more proof if not. Say which.
 - **Next year's growth alone never justifies a Buy.** It is usually priced in. A Buy needs a reason that lasts three years or more, and a base case return of about 10% a year or better.
 - **Long-term evidence sets the confidence**: Strong evidence allows high confidence, Some allows medium at most, Weak allows low. It cannot make up for poor quality or missing data.
+- **Falling estimates** (`estimate_changes` down more than 5% in 90 days for next year) or an unexplained accounting flag: no Buy with high confidence, and explain it next to the verdict.
 - If the low case loses more than half the money, say so next to the verdict.
 - You may depart from the table, but say so and why.
 - Price trend never changes a long-term verdict. It may only inform timing.
 - Give confidence as high, medium or low. If important data is missing or the analysts conflict, it is low. If there is too little evidence, say "No verdict" rather than guess.
 - Always say what would change the verdict.
+
+The verdict is about the company, so decide it before looking at the portfolio.
+
+If `portfolio.csv` exists, run `.venv/bin/python scripts/portfolio.py --consider TICKER --amount DOLLARS`, with the amount the user named, or leave out `--amount`. Then say how well the stock fits: current weight, sector weight, and the most that could be added within the limits. Rough ceilings by confidence: high 8%, medium 4%, low 2% of the portfolio. These are rules of thumb, so say so. If there is no `portfolio.csv`, mention once that adding one enables this check. Never ask for a brokerage login.
 
 ## 7. Check and write the report
 
@@ -92,12 +97,21 @@ Write `reports/TICKER-YYYY-MM-DD.md`:
 5. **Three-year outlook**: what is already priced in; the low, base and high table (EPS growth, exit P/E, price in 3 years, yearly return) with the reason for each assumption; the long-term evidence rating; and the five to ten year view. Label it as scenarios, not forecasts.
 6. **Scorecard**: the seven scores with a one-line reason each. Do not combine them into one number.
 7. **Order backlog, plans, management and company history**
-8. **Growth, Valuation, Financial health, Price trend, News and risks**: one section each, keeping the metric tables and source links
-9. **Bull case and bear case**: 3 points each
-10. **What to watch**: measurable things, with dates where known
-11. **Data notes**: warnings, missing data, and the line "Research to support your own decision, not financial advice."
+8. **Warning signs**: estimate changes, P/E against its own history, return on new investment, accounting flags, debt due dates and customer concentration, one line each with the number
+9. **Growth, Valuation, Financial health, Price trend, News and risks**: one section each, keeping the metric tables and source links
+10. **Bull case and bear case**: 3 points each
+11. **What to watch**: measurable things, with dates where known
+12. **Data notes**: warnings, missing data, and the line "Research to support your own decision, not financial advice."
 
-Reply with the verdict and its reasons, the key metrics table, the three-year outlook table, the scorecard and the report path.
+Keep portfolio details out of the report file, because reports are committed to git. Put them only in the reply.
+
+Then record the verdict (skip this for "No verdict"; for "Hold or Sell", log the one you settled on):
+
+```bash
+.venv/bin/python scripts/track.py log TICKER --verdict Buy --quality High --valuation Cheap --confidence Medium
+```
+
+Reply with the verdict and its reasons, the key metrics table, the three-year outlook table, the scorecard, the portfolio fit and the report path.
 
 ## Key metrics table
 

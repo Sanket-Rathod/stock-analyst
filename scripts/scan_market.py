@@ -73,12 +73,15 @@ def deep_check(row):
     est = t.revenue_estimate
     this_fy = num(est.loc["0y", "avg"]) if "0y" in est.index else None
     next_fy = num(est.loc["+1y", "avg"]) if "+1y" in est.index else None
-    path = pe_path(row["price"], info.get("currency"), t.earnings_estimate)
+    path = pe_path(row["price"], info.get("currency"), t.earnings_estimate, t.eps_trend)
+    trend = t.eps_trend
+    eps_change = change(trend.loc["+1y"].get("current"), trend.loc["+1y"].get("90daysAgo")) if "+1y" in trend.index else None
     ok_pe = [p for p in (path["current_fy"], path["next_fy"]) if p]
     industry = info.get("industry") or ""
     row.update({
         "summary": info.get("longBusinessSummary"),
         "pe_by_year": path,
+        "next_fy_eps_estimate_change_90d": eps_change,
         "possible_peak_earnings": info.get("sector") in CYCLICAL_SECTORS or any(w in industry for w in CYCLICAL_WORDS)
         or (row["eps_forward_vs_trailing"] or 0) > 0.75,
         "operating_margin_latest_q": num(info.get("operatingMargins")),
@@ -98,6 +101,7 @@ def deep_check(row):
         row["free_cash_flow_last_fy"] = fcf
     test = lambda v, ok: None if v is None else ok(v)
     checks = {
+        "eps_estimates_not_falling": test(eps_change, lambda v: v > -0.05),
         # Yahoo's headline forward P/E must agree with the dated, same-currency EPS estimates.
         "forward_pe_verified": test(ok_pe or None, lambda v: 0.75 * min(v) <= row["forward_pe"] <= 1.25 * max(v)),
         "not_a_shell_company": industry != "Shell Companies",

@@ -78,6 +78,11 @@ def cagr(new, old, years):
     return (new / old) ** (1 / years) - 1
 
 
+def annual_columns(inc):
+    """Statement columns that hold real data, oldest first."""
+    return [c for c in sorted(inc.columns) if cell(inc, c, "Total Revenue") is not None]
+
+
 def annual_history(t):
     inc, bal, cf = t.income_stmt, t.balance_sheet, t.cashflow
     rows = []
@@ -186,7 +191,7 @@ def snapshot(info):
     }
 
 
-def pe_path(price, currency, eps_table):
+def pe_path(price, currency, eps_table, trend=None):
     """P/E on this and next fiscal year's EPS estimates. Yahoo has no third year, so that is a labelled range."""
     def eps(period):
         if period not in eps_table.index:
@@ -196,13 +201,21 @@ def pe_path(price, currency, eps_table):
     e1, e2 = eps("0y"), eps("+1y")
     g = change(e2, e1)
     pe2 = positive(div(price, e2))
+    # Yahoo's two estimate tables sometimes disagree about the same year.
+    conflicts = {}
+    for period, value, label in (("0y", e1, "current_fy"), ("+1y", e2, "next_fy")):
+        other = num(trend.loc[period].get("current")) if trend is not None and period in trend.index else None
+        if value and other and abs(other / value - 1) > 0.05:
+            conflicts[label] = {"used": value, "other_yahoo_table": other, "pe_on_other": positive(div(price, other))}
+    basis = eps_table.loc["+1y"].get("methodology") if "+1y" in eps_table.index else None
     third = None
     if pe2 and g is not None:
         ends = sorted([pe2, pe2 / (1 + g)])
         third = {"low": ends[0], "high": ends[1],
                  "basis": "NOT a forecast: range between flat EPS and next year's EPS growth repeating once more"}
     return {"current_fy": positive(div(price, e1)), "next_fy": pe2, "third_fy_illustration": third,
-            "eps_current_fy": e1, "eps_next_fy": e2, "eps_growth_next_fy": g}
+            "eps_current_fy": e1, "eps_next_fy": e2, "eps_growth_next_fy": g,
+            "eps_basis": basis, "estimate_conflicts": conflicts}
 
 
 def key_metrics(t, info, annual, quarterly, warnings):
@@ -212,6 +225,13 @@ def key_metrics(t, info, annual, quarterly, warnings):
     est = lambda df, period, col: num(df.loc[period, col]) if period in df.index and col in df.columns else None
     last = annual[-1] if annual else {}
     actual = last.get("revenue")
+    path = pe_path(num(info.get("regularMarketPrice")), info.get("currency"), eps, t.eps_trend)
+    for label, c in path["estimate_conflicts"].items():
+        warnings.append(f"Yahoo gives two EPS estimates for {label}: {c['used']:.2f} and {c['other_yahoo_table']:.2f}. "
+                        "Confirm on the web which is right before relying on that year's P/E.")
+    if path["eps_basis"] == "normalized":
+        warnings.append("Forward EPS is normalized (it leaves out some costs, often stock pay) while trailing EPS is "
+                        "as reported. Part of the drop from trailing to forward P/E is this difference, not growth.")
     this_fy, next_fy = est(rev, "0y", "avg"), est(rev, "+1y", "avg")
     # Yahoo's own growth column relies on a year-ago figure that is sometimes wrong,
     # so growth is computed from reported revenue instead.
@@ -228,7 +248,7 @@ def key_metrics(t, info, annual, quarterly, warnings):
         "trailing_pe": pe_t,
         "forward_pe_vs_trailing": change(pe_f, pe_t),
         "forward_pe_note": None if pe_f else "Not meaningful: expected loss, or no estimate",
-        "pe_by_year": pe_path(num(info.get("regularMarketPrice")), info.get("currency"), eps),
+        "pe_by_year": path,
         "margins": {
             "gross_last_fy": last.get("gross_margin"),
             "operating_last_fy": last.get("operating_margin"),
@@ -394,6 +414,16 @@ def main():
                         f"{info.get('financialCurrency')}: price-to-statement multiples are left null.")
     quarterly = safe("quarterly statements", lambda: quarterly_history(t), [])
     key = safe("key metrics", lambda: key_metrics(t, info, annual, quarterly, warnings), {})
+    import checks  # here, not at the top: checks.py uses helpers from this file
+    bank = info.get("sector") == "Financial Services"  # these three do not fit banks and insurers
+    deeper = {
+        "estimate_changes": safe("estimate changes", lambda: checks.estimate_changes(t)),
+        "pe_vs_own_history": safe("P/E history", lambda: checks.pe_history(t, positive(info.get("trailingPE"))))
+        if same_ccy else None,
+        "return_on_new_investment": safe("return on new investment", lambda: checks.new_investment(t)) if not bank else None,
+        "accounting": safe("accounting checks", lambda: checks.accounting_flags(t)) if not bank else None,
+        "debt_due": safe("debt due", lambda: checks.debt_due(t)) if not bank else None,
+    }
     last_fcf = annual[-1]["free_cash_flow"] if annual else None
 
     out = {
@@ -408,6 +438,7 @@ def main():
         "price_time": quote_time(info),
         "key_metrics": key,
         "snapshot": snapshot(info),
+        "deeper_checks": deeper,
         "annual": annual,
         "growth_over_period": growth,
         "quarterly": quarterly,

@@ -12,6 +12,9 @@ You judge how financially strong a company is. You are given a company, a ticker
 - **Ability to pay**: interest coverage, cash against total debt, debt against free cash flow, current ratio.
 - **Profitability**: gross, operating and net margin (`key_metrics.margins`), their trend over the years and against peers, ROE and ROIC. Note when high debt or low equity inflates ROE.
 - **Cash quality**: do profits turn into cash (`cash_conversion_ocf_to_ni`)? Check capex, FCF margin, stock compensation and share count.
+- **Return on new investment**: `deeper_checks.return_on_new_investment`. Above roughly 15% means growth creates value; below about 8% means it may destroy it. Acquisitions can distort it.
+- **Accounting warning signs**: go through `deeper_checks.accounting`. For each flag that is true, find the explanation in the filings and say whether it is harmless, unclear or worrying. Look also for restatements, auditor changes and late filings.
+- **Debt due dates**: `deeper_checks.debt_due` covers the next year. Find the repayment schedule for later years in the annual report, and compare the old interest rates with what the company would pay now.
 - **Use of cash**: buybacks and dividends compared with free cash flow.
 
 For banks and insurers, ignore debt to equity, FCF and current ratio. Search for the latest capital ratio, net interest margin and loan quality (or combined ratio) instead.
