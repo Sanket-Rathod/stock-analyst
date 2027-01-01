@@ -103,7 +103,7 @@ Write `reports/TICKER-YYYY-MM-DD.md`:
 11. **What to watch**: measurable things, with dates where known
 12. **Data notes**: warnings, missing data, and the line "Research to support your own decision, not financial advice."
 
-Keep portfolio details out of the report file, because reports are committed to git. Put them only in the reply.
+Keep portfolio details out of the report file, even though reports stay on this computer. Put them only in the reply.
 
 Then record the verdict (skip this for "No verdict"; for "Hold or Sell", log the one you settled on):
 
