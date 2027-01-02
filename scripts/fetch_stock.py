@@ -10,7 +10,7 @@ import json
 import math
 import re
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from yahoo import DATA_DIR, is_fresh, yf
 
@@ -191,19 +191,45 @@ def snapshot(info):
     }
 
 
-def pe_path(price, currency, eps_table, trend=None):
+def fiscal_years(info, annual, rev):
+    """Which fiscal years Yahoo's rows mean. After a yearly report its annual table can lag for weeks, and its
+    "current year" (0y) and "next year" (+1y) rows move on at different times."""
+    day = lambda key: datetime.fromtimestamp(num(info[key]), timezone.utc).date() if num(info.get(key)) else None
+    table_end = date.fromisoformat(annual[-1]["fiscal_year_end"]) if annual else None
+    ended = day("lastFiscalYearEnd")
+    behind = bool(table_end and ended and (ended - table_end).days > 180)
+    last = ended if behind else table_end
+    plus = lambda n: str(last + timedelta(days=round(365.25 * n))) if last else None
+    # Yahoo's 12-month revenue is the whole new year once its last quarter is the year's last quarter.
+    reported = num(info.get("totalRevenue")) if behind and day("mostRecentQuarter") == ended else None
+    near = lambda a, b: bool(a and b) and abs(a / b - 1) < 0.02
+    get = lambda period, col: num(rev.loc[period, col]) if period in rev.index and col in rev.columns else None
+    # True when "+1y" still means the year that is running now, not the one after it.
+    late = behind and near(get("+1y", "yearAgoRevenue"), reported) and near(get("0y", "avg"), reported)
+    return {"table_end": str(table_end) if table_end else None, "table_behind": behind, "rows_late": late,
+            "reported_revenue": reported, "last_reported_fy_end": str(last) if last else None,
+            "current_fy_end": plus(1), "next_fy_end": plus(2)}
+
+
+def year_pair(table, years, avg="avg", year_ago=None):
+    """Estimates for the running and the next fiscal year."""
+    get = lambda period, col: num(table.loc[period, col]) if period in table.index and col in table.columns else None
+    if years["rows_late"]:
+        return get("+1y", avg), None
+    # The year before "+1y" is the running year, also when "0y" still shows the year that has ended.
+    return (get("+1y", year_ago) if years["table_behind"] else None) or get("0y", avg), get("+1y", avg)
+
+
+def pe_path(price, currency, eps_table, years, trend=None):
     """P/E on this and next fiscal year's EPS estimates. Yahoo has no third year, so that is a labelled range."""
-    def eps(period):
-        if period not in eps_table.index:
-            return None
-        row = eps_table.loc[period]
-        return num(row["avg"]) if row.get("currency") == currency else None  # never mix currencies
-    e1, e2 = eps("0y"), eps("+1y")
+    usable = eps_table[eps_table["currency"] == currency]  # never mix currencies
+    e1, e2 = year_pair(usable, years, year_ago="yearAgoEps")
     g = change(e2, e1)
     pe2 = positive(div(price, e2))
     # Yahoo's two estimate tables sometimes disagree about the same year.
     conflicts = {}
-    for period, value, label in (("0y", e1, "current_fy"), ("+1y", e2, "next_fy")):
+    rows = (("0y", e1, "current_fy"), ("+1y", e2, "next_fy"))
+    for period, value, label in rows[1:] if years["table_behind"] else rows:  # "0y" may be the ended year then
         other = num(trend.loc[period].get("current")) if trend is not None and period in trend.index else None
         if value and other and abs(other / value - 1) > 0.05:
             conflicts[label] = {"used": value, "other_yahoo_table": other, "pe_on_other": positive(div(price, other))}
@@ -218,28 +244,36 @@ def pe_path(price, currency, eps_table, trend=None):
             "eps_basis": basis, "estimate_conflicts": conflicts}
 
 
-def key_metrics(t, info, annual, quarterly, warnings):
+def key_metrics(t, info, annual, quarterly, warnings, years):
     """The metrics that lead every report."""
     snap = snapshot(info)
     rev, eps = t.revenue_estimate, t.earnings_estimate
     est = lambda df, period, col: num(df.loc[period, col]) if period in df.index and col in df.columns else None
     last = annual[-1] if annual else {}
-    actual = last.get("revenue")
-    path = pe_path(num(info.get("regularMarketPrice")), info.get("currency"), eps, t.eps_trend)
+    behind = years["table_behind"]
+    actual = years["reported_revenue"] if behind else last.get("revenue")
+    if behind:
+        warnings.append(f"Yahoo's annual table stops at {years['table_end']}, but the year to "
+                        f"{years['last_reported_fy_end']} is already reported. Yearly margins, debt, cash flow and the "
+                        "reverse DCF are from the older year; take the newer ones from the company's release.")
+    if years["rows_late"]:
+        warnings.append("Yahoo has no estimates yet for the year after the running one, so next_fy is empty.")
+    path = pe_path(num(info.get("regularMarketPrice")), info.get("currency"), eps, years, t.eps_trend)
     for label, c in path["estimate_conflicts"].items():
         warnings.append(f"Yahoo gives two EPS estimates for {label}: {c['used']:.2f} and {c['other_yahoo_table']:.2f}. "
                         "Confirm on the web which is right before relying on that year's P/E.")
     if path["eps_basis"] == "normalized":
         warnings.append("Forward EPS is normalized (it leaves out some costs, often stock pay) while trailing EPS is "
                         "as reported. Part of the drop from trailing to forward P/E is this difference, not growth.")
-    this_fy, next_fy = est(rev, "0y", "avg"), est(rev, "+1y", "avg")
+    this_fy, next_fy = year_pair(rev, years, year_ago="yearAgoRevenue")
     # Yahoo's own growth column relies on a year-ago figure that is sometimes wrong,
     # so growth is computed from reported revenue instead.
     year_ago = est(rev, "0y", "yearAgoRevenue")
-    if actual and year_ago and abs(year_ago / actual - 1) > 0.05:
+    if not behind and actual and year_ago and abs(year_ago / actual - 1) > 0.05:
         warnings.append(f"Yahoo's prior-year revenue ({year_ago:,.0f}) disagrees with the last reported year "
                         f"({actual:,.0f}). Forward growth uses the reported figure; check estimates on the web.")
-    g_now, g_this, g_next = last.get("revenue_growth"), change(this_fy, actual), change(next_fy, this_fy)
+    g_now = change(actual, last.get("revenue")) if behind else last.get("revenue_growth")
+    g_this, g_next = change(this_fy, actual), change(next_fy, this_fy)
     diff = g_next - g_now if g_next is not None and g_now is not None else None
     trend = None if diff is None else "accelerating" if diff > 0.01 else "slowing" if diff < -0.01 else "steady"
     pe_t, pe_f = snap["pe_trailing"], snap["pe_forward"]
@@ -249,7 +283,9 @@ def key_metrics(t, info, annual, quarterly, warnings):
         "forward_pe_vs_trailing": change(pe_f, pe_t),
         "forward_pe_note": None if pe_f else "Not meaningful: expected loss, or no estimate",
         "pe_by_year": path,
+        "fiscal_years": {k: years[k] for k in ("last_reported_fy_end", "current_fy_end", "next_fy_end")},
         "margins": {
+            "last_fy_end": last.get("fiscal_year_end"),
             "gross_last_fy": last.get("gross_margin"),
             "operating_last_fy": last.get("operating_margin"),
             "net_last_fy": last.get("net_margin"),
@@ -261,7 +297,7 @@ def key_metrics(t, info, annual, quarterly, warnings):
         },
         "revenue_growth": {
             "last_reported_fy": g_now,
-            "last_reported_fy_end": last.get("fiscal_year_end"),
+            "last_reported_fy_end": years["last_reported_fy_end"],
             "current_fy_estimate": g_this,
             "next_fy_estimate": g_next,
             "next_fy_vs_last_reported": trend,
@@ -269,7 +305,7 @@ def key_metrics(t, info, annual, quarterly, warnings):
             "latest_quarter_end": quarterly[-1]["quarter_end"] if quarterly else None,
         },
         "revenue": {"last_reported_fy": actual, "current_fy_estimate": this_fy, "next_fy_estimate": next_fy,
-                    "next_fy_low": est(rev, "+1y", "low"), "next_fy_high": est(rev, "+1y", "high"),
+                    "next_fy_low": next_fy and est(rev, "+1y", "low"), "next_fy_high": next_fy and est(rev, "+1y", "high"),
                     "analysts": est(rev, "+1y", "numberOfAnalysts"), "currency": info.get("financialCurrency")},
         "debt_to_equity": snap["debt_to_equity_latest_q"],
         "debt_to_equity_last_fy": last.get("debt_to_equity"),
@@ -413,11 +449,12 @@ def main():
         warnings.append(f"Shares trade in {info.get('currency')} but statements are in "
                         f"{info.get('financialCurrency')}: price-to-statement multiples are left null.")
     quarterly = safe("quarterly statements", lambda: quarterly_history(t), [])
-    key = safe("key metrics", lambda: key_metrics(t, info, annual, quarterly, warnings), {})
+    years = safe("fiscal years", lambda: fiscal_years(info, annual, t.revenue_estimate), {})
+    key = safe("key metrics", lambda: key_metrics(t, info, annual, quarterly, warnings, years), {})
     import checks  # here, not at the top: checks.py uses helpers from this file
     bank = info.get("sector") == "Financial Services"  # these three do not fit banks and insurers
     deeper = {
-        "estimate_changes": safe("estimate changes", lambda: checks.estimate_changes(t)),
+        "estimate_changes": safe("estimate changes", lambda: checks.estimate_changes(t, years)),
         "pe_vs_own_history": safe("P/E history", lambda: checks.pe_history(t, positive(info.get("trailingPE"))))
         if same_ccy else None,
         "return_on_new_investment": safe("return on new investment", lambda: checks.new_investment(t)) if not bank else None,

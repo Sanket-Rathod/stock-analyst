@@ -44,14 +44,16 @@ def main():
         sys.exit(f"No data for {args.ticker}. Run fetch_stock.py first.")
     d = json.loads(path.read_text())
     eps = d["key_metrics"].get("pe_by_year", {}).get("eps_next_fy")
-    fy_end = d["key_metrics"].get("revenue_growth", {}).get("last_reported_fy_end")
+    fy_end = d["key_metrics"].get("fiscal_years", {}).get("next_fy_end")
+    if "fiscal_years" not in d["key_metrics"]:
+        sys.exit(f"The saved data for {args.ticker} is from an older version. Run fetch_stock.py again.")
     if not eps or eps <= 0 or not fy_end:
         sys.exit("No positive EPS estimate for next fiscal year, so a P/E-based outlook does not work here. "
                  "Judge the path to profit instead.")
     price = d["price"]
     dividend = (d["snapshot"].get("dividend_yield_pct") or 0) / 100
     # EPS estimates run to the end of next fiscal year; growth applies from there to three years from today.
-    estimates_end = date.fromisoformat(fy_end).toordinal() + 2 * 365.25
+    estimates_end = date.fromisoformat(fy_end).toordinal()
     years = HORIZON - (estimates_end - date.today().toordinal()) / 365.25
 
     def scenario(growth, exit_pe, miss=0.0):
@@ -63,7 +65,7 @@ def main():
 
     needed_eps = price * (1 + TARGET - dividend) ** HORIZON / args.exit_pe[1]
     out = {
-        "ticker": d["ticker"], "price": price, "eps_next_fy_estimate": eps,
+        "ticker": d["ticker"], "price": price, "eps_next_fy_estimate": eps, "next_fy_end": fy_end,
         "years_of_growth_beyond_estimates": round(years, 2),
         "low": scenario(args.growth[0], args.exit_pe[0], args.low_case_miss) | {"eps_miss": args.low_case_miss},
         "base": scenario(args.growth[1], args.exit_pe[1]),

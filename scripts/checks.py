@@ -9,11 +9,16 @@ def shift(now, before):
     return None if now is None or not before else (now - before) / abs(before)
 
 
-def estimate_changes(t):
+def estimate_changes(t, years):
     """How analysts' EPS forecasts moved over the last 90 days."""
     trend, rev = t.eps_trend, t.eps_revisions
     out = {}
-    for period, label in (("0y", "current_fy"), ("+1y", "next_fy")):
+    labels = (("0y", "current_fy"), ("+1y", "next_fy"))
+    if years["rows_late"]:
+        labels = (("+1y", "current_fy"),)
+    elif years["table_behind"]:  # "0y" may still be the year that has ended
+        labels = (("+1y", "next_fy"),)
+    for period, label in labels:
         if period not in trend.index:
             continue
         row = trend.loc[period]
